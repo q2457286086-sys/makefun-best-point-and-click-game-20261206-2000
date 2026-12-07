@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>The Lighthouse Keeper's Last Letter</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e1a; }
+  body { font-family: Georgia, 'Times New Roman', serif; color: #f3e9d2; }
+  #viewport { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #stage { position: relative; width: 1280px; height: 720px; flex: none; overflow: hidden;
+    background: #1a2340; box-shadow: 0 0 60px rgba(0,0,0,.8); transform-origin: center center;
+    display: flex; flex-direction: column; }
+  svg.scene { position: relative; flex: none; width: 1280px; height: 560px; display: block; }
+
+  /* ---- painted-scene motion ---- */
+  @keyframes beamSweep { from { transform: rotate(-24deg); } to { transform: rotate(24deg); } }
+  @keyframes beamSweep2 { from { transform: rotate(24deg); } to { transform: rotate(-24deg); } }
+  @keyframes gullFly { 0% { transform: translate(0,0); } 50% { transform: translate(210px, 26px); } 100% { transform: translate(420px, -6px); } }
+  @keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+  @keyframes smokeUp { 0% { transform: translateY(0) scale(1); opacity: .55; } 100% { transform: translateY(-46px) scale(1.9); opacity: 0; } }
+  @keyframes flameFlicker { 0%,100% { opacity: .85; } 50% { opacity: 1; } }
+  @keyframes seaShift { from { transform: translateX(0); } to { transform: translateX(-64px); } }
+  @keyframes glowPulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
+  .beam { transform-origin: 1062px 128px; animation: beamSweep 9s ease-in-out infinite alternate; }
+  .beam2 { transform-origin: 1062px 128px; animation: beamSweep2 9s ease-in-out infinite alternate; }
+  .gull { animation: gullFly 26s linear infinite; }
+  .gull2 { animation: gullFly 34s linear infinite reverse; }
+  .bob { animation: bob 3.2s ease-in-out infinite; }
+  .smoke { animation: smokeUp 5s ease-out infinite; }
+  .smoke2 { animation: smokeUp 5s ease-out 2.5s infinite; }
+  .flame { animation: flameFlicker 1.4s ease-in-out infinite; }
+  .sea { animation: seaShift 12s linear infinite; }
+  .lamp-glow { animation: glowPulse 2.6s ease-in-out infinite; }
+
+  /* ---- title & objective ---- */
+  #titlebar { position: absolute; top: 14px; left: 18px; z-index: 5; pointer-events: none;
+    text-shadow: 0 2px 8px rgba(0,0,0,.9); }
+  #titlebar h1 { margin: 0; font-size: 26px; font-weight: normal; font-style: italic; letter-spacing: .5px; color: #ffe9b8; }
+  #titlebar p { margin: 4px 0 0; font-size: 14px; color: #cfd8ef; font-style: italic; }
+  #objective { position: absolute; top: 14px; right: 18px; z-index: 5; max-width: 340px; text-align: right;
+    font-size: 14px; font-style: italic; color: #ffe9b8; text-shadow: 0 2px 6px rgba(0,0,0,.9); pointer-events: none; }
+  #objective b { color: #ffd76a; font-weight: normal; }
+
+  /* ---- hotspots: glowing, labelled, obviously clickable ---- */
+  .hotspot { position: absolute; z-index: 6; background: transparent; border: 2px dashed rgba(255, 214, 106, .0);
+    border-radius: 14px; cursor: pointer; padding: 0; transition: border-color .18s, background .18s, box-shadow .18s; }
+  .hotspot::before { content: ""; position: absolute; inset: -6px; border: 2px solid rgba(255, 214, 106, .85);
+    border-radius: 18px; box-shadow: 0 0 18px rgba(255, 214, 106, .55), inset 0 0 14px rgba(255, 214, 106, .25);
+    animation: glowPulse 2.2s ease-in-out infinite; }
+  .hotspot:hover, .hotspot:focus-visible { background: rgba(255, 214, 106, .14); border-color: rgba(255, 214, 106, .9); outline: none; }
+  .hotspot .tag { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%);
+    white-space: nowrap; background: rgba(12, 14, 30, .92); border: 1px solid #ffd76a; color: #ffe9b8;
+    font-size: 13px; font-style: italic; padding: 3px 10px; border-radius: 20px; pointer-events: none;
+    opacity: 0; transition: opacity .15s; }
+  .hotspot:hover .tag, .hotspot:focus-visible .tag { opacity: 1; }
+  .hotspot .key-hint { position: absolute; top: -11px; left: -11px; width: 22px; height: 22px; border-radius: 50%;
+    background: #ffd76a; color: #231a05; font-size: 12px; font-weight: bold; line-height: 22px; text-align: center;
+    font-family: Georgia, serif; box-shadow: 0 0 10px rgba(255,215,106,.8); }
+
+  /* ---- bottom UI band: dialogue + satchel sit BELOW the scene, never over the characters ---- */
+  #uiband { position: relative; flex: 1; display: flex; flex-direction: column; gap: 2px;
+    padding: 8px 18px 6px; background: linear-gradient(180deg, #0d1024, #080a18);
+    border-top: 1px solid #2a2f52; z-index: 7; }
+  #uirow { display: flex; gap: 14px; flex: 1; align-items: stretch; min-height: 0; }
+
+  /* ---- dialogue ---- */
+  #dialogue { flex: 1; min-width: 0; z-index: 8;
+    background: linear-gradient(180deg, rgba(16, 18, 38, .96), rgba(10, 12, 28, .96));
+    border: 1px solid #8a6f3c; border-radius: 10px; padding: 10px 20px 8px; box-shadow: 0 8px 30px rgba(0,0,0,.6); }
+  #dialogue.hidden { display: none; }
+  #dialogue .speaker { color: #ffd76a; font-style: italic; font-size: 14px; letter-spacing: .5px; }
+  #dialogue .line { margin: 4px 0 6px; font-size: 17px; line-height: 1.4; min-height: 46px; }
+  #dialogue .hint { font-size: 12px; color: #9aa7c7; font-style: italic; }
+  #dialogue .actions { display: flex; gap: 10px; margin-top: 8px; }
+  #dialogue button, #endcard button { font-family: Georgia, serif; font-size: 15px; font-style: italic;
+    background: #2a3358; color: #ffe9b8; border: 1px solid #ffd76a; border-radius: 8px; padding: 7px 16px; cursor: pointer; }
+  #dialogue button:hover, #endcard button:hover { background: #3a4470; }
+  #dialogue button.primary { background: #8a6f3c; color: #fff6dd; }
+  #dialogue button.primary:hover { background: #a3854a; }
+
+  /* ---- inventory ---- */
+  #inventory { flex: none; z-index: 8; align-self: center;
+    display: flex; align-items: center; gap: 10px; background: rgba(12, 14, 30, .92); border: 1px solid #8a6f3c;
+    border-radius: 10px; padding: 8px 14px; }
+  #inventory .label { font-size: 13px; font-style: italic; color: #cfd8ef; margin-right: 2px; }
+  #inventory .slot { width: 74px; height: 58px; border: 1px solid #5a5f7a; border-radius: 8px; background: #171a30;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    cursor: pointer; font-family: Georgia, serif; color: #f3e9d2; padding: 2px; }
+  #inventory .slot.empty { cursor: default; color: #5a5f7a; font-style: italic; font-size: 12px; }
+  #inventory .slot.selected { border-color: #ffd76a; box-shadow: 0 0 12px rgba(255, 214, 106, .7); background: #2a2f52; }
+  #inventory .slot .icon { font-size: 24px; line-height: 1; }
+  #inventory .slot .name { font-size: 11px; font-style: italic; text-align: center; line-height: 1.1; }
+  #inventory .toggle { background: none; border: none; color: #9aa7c7; font-family: Georgia, serif;
+    font-size: 12px; font-style: italic; cursor: pointer; padding: 4px 2px; }
+  #inventory.collapsed .slot, #inventory.collapsed .label { display: none; }
+  #inventory.collapsed .toggle::after { content: " (show)"; }
+
+  /* ---- end card ---- */
+  #endcard { position: absolute; inset: 0; z-index: 9; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; background: rgba(6, 8, 20, .72); text-align: center; }
+  #endcard.hidden { display: none; }
+  #endcard h2 { font-size: 44px; font-weight: normal; font-style: italic; color: #ffe9b8; margin: 0 0 10px;
+    text-shadow: 0 0 30px rgba(255, 215, 106, .5); }
+  #endcard p { font-size: 17px; font-style: italic; color: #dfe6f7; max-width: 560px; line-height: 1.6; margin: 0 0 22px; }
+  #help { font-size: 12px; font-style: italic; color: #8d97b5; text-shadow: 0 1px 4px rgba(0,0,0,.9); }
+</style>
+</head>
+<body>
+<div id="viewport">
+  <div id="stage" role="application" aria-label="The Lighthouse Keeper's Last Letter — a point and click game">
+    <!-- ============ PAINTED SCENE (hand-drawn inline SVG, no external assets) ============ -->
+    <svg class="scene" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#1b2350"/><stop offset=".45" stop-color="#4a3a6e"/>
+          <stop offset=".72" stop-color="#a35a52"/><stop offset="1" stop-color="#e09a52"/>
+        </linearGradient>
+        <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#2c3f6e"/><stop offset="1" stop-color="#131c38"/>
+        </linearGradient>
+        <linearGradient id="cliff" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#4a4038"/><stop offset="1" stop-color="#241f1b"/>
+        </linearGradient>
+        <linearGradient id="tower" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#e8ddc4"/><stop offset=".5" stop-color="#f6efdc"/><stop offset="1" stop-color="#c9b995"/>
+        </linearGradient>
+        <linearGradient id="cottageWall" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#b9a684"/><stop offset="1" stop-color="#8d7a5c"/>
+        </linearGradient>
+        <linearGradient id="roof" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#7e3b2e"/><stop offset="1" stop-color="#5a271e"/>
+        </linearGradient>
+        <linearGradient id="beamGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#ffe9a8" stop-opacity=".85"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/>
+        </linearGradient>
+        <radialGradient id="lampGlow" cx=".5" cy=".5" r=".5">
+          <stop offset="0" stop-color="#ffe9a8" stop-opacity=".9"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="winGlow" cx=".5" cy=".5" r=".5">
+          <stop offset="0" stop-color="#ffd76a" stop-opacity=".95"/><stop offset="1" stop-color="#ff9d4d" stop-opacity=".55"/>
+        </radialGradient>
+        <filter id="soft"><feGaussianBlur stdDeviation="1.2"/></filter>
+      </defs>
+
+      <!-- sky, low sun, early stars, clouds -->
+      <rect width="1280" height="720" fill="url(#sky)"/>
+      <circle cx="180" cy="430" r="46" fill="#f7c46a" opacity=".9"/>
+      <circle cx="180" cy="430" r="90" fill="#f7c46a" opacity=".18"/>
+      <g fill="#fff" opacity=".8">
+        <circle cx="640" cy="60" r="1.6"/><circle cx="820" cy="96" r="1.3"/><circle cx="1020" cy="52" r="1.8"/>
+        <circle cx="420" cy="80" r="1.2"/><circle cx="1120" cy="120" r="1.4"/><circle cx="60" cy="140" r="1.5"/>
+        <circle cx="740" cy="40" r="1.2"/><circle cx="960" cy="170" r="1.1"/>
+      </g>
+      <g fill="#6b5a8f" opacity=".55" filter="url(#soft)">
+        <ellipse cx="330" cy="150" rx="120" ry="20"/><ellipse cx="900" cy="110" rx="150" ry="24"/>
+        <ellipse cx="600" cy="210" rx="100" ry="16"/>
+      </g>
+      <!-- gulls -->
+      <g class="gull" stroke="#f3ead6" stroke-width="3" fill="none" stroke-linecap="round">
+        <path d="M520 150 q10 -12 22 0 q12 -12 22 0"/>
+      </g>
+      <g class="gull2" stroke="#e8dfc8" stroke-width="2.5" fill="none" stroke-linecap="round" opacity=".8">
+        <path d="M980 190 q8 -10 18 0 q10 -10 18 0"/>
+      </g>
+
+      <!-- sea -->
+      <rect y="470" width="1280" height="250" fill="url(#sea)"/>
+      <g class="sea" stroke="#7d90c2" stroke-width="2" fill="none" opacity=".45">
+        <path d="M-64 520 q32 -10 64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0"/>
+        <path d="M-64 580 q32 -8 64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0"/>
+        <path d="M-64 640 q32 -8 64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0"/>
+      </g>
+      <path d="M150 470 L210 470 L190 520 L140 520 Z" fill="#f7c46a" opacity=".25"/>
+
+      <!-- distant headland -->
+      <path d="M0 470 L0 430 Q120 400 260 445 T520 470 Z" fill="#2e2a44"/>
+      <path d="M0 470 L0 430 Q120 400 260 445 T520 470 Z" fill="none" stroke="#574a72" stroke-width="2"/>
+
+      <!-- cliff / ground -->
+      <path d="M0 720 L0 560 Q180 520 360 545 T760 540 Q1000 520 1280 555 L1280 720 Z" fill="url(#cliff)"/>
+      <path d="M0 560 Q180 520 360 545 T760 540 Q1000 520 1280 555" fill="none" stroke="#6b5b4a" stroke-width="3"/>
+      <g fill="#5d5346">
+        <ellipse cx="120" cy="640" rx="46" ry="12"/><ellipse cx="420" cy="690" rx="60" ry="14"/>
+        <ellipse cx="900" cy="680" rx="70" ry="15"/><ellipse cx="1180" cy="640" rx="52" ry="12"/>
+      </g>
+      <g stroke="#7d9c6a" stroke-width="2" fill="none" opacity=".8">
+        <path d="M180 600 q4 -18 0 -30 M186 600 q-2 -16 4 -28"/>
+        <path d="M980 620 q4 -18 0 -30 M986 620 q-2 -16 4 -28"/>
+        <path d="M700 660 q4 -18 0 -30 M706 660 q-2 -16 4 -28"/>
+      </g>
+
+      <!-- ============ LIGHTHOUSE (right) ============ -->
+      <g>
+        <polygon class="beam" points="1062,128 1280,60 1280,210" fill="url(#beamGrad)"/>
+        <polygon class="beam2" points="1062,128 1280,60 1280,210" fill="url(#beamGrad)" opacity=".5"/>
+        <circle cx="1062" cy="128" r="70" fill="url(#lampGlow)" class="lamp-glow"/>
+        <path d="M1010 470 L1022 210 L1102 210 L1114 470 Z" fill="url(#tower)"/>
+        <path d="M1014 400 L1110 400 L1106 330 L1018 330 Z" fill="#8e2f24"/>
+        <path d="M1018 280 L1106 280 L1102 210 L1022 210 Z" fill="#8e2f24"/>
+        <rect x="1004" y="470" width="116" height="26" rx="4" fill="#3a3128"/>
+        <rect x="1032" y="168" width="60" height="44" rx="4" fill="#2c2f42"/>
+        <rect x="1040" y="176" width="44" height="28" rx="2" fill="#ffe9a8" class="flame"/>
+        <path d="M1026 168 L1098 168 L1086 146 L1038 146 Z" fill="#2c2f42"/>
+        <circle cx="1062" cy="140" r="5" fill="#ffd76a"/>
+        <rect x="1058" y="128" width="8" height="16" fill="#2c2f42"/>
+        <rect x="1030" y="212" width="64" height="8" fill="#3a3128"/>
+        <rect x="1052" y="250" width="20" height="28" rx="9" fill="#3a2a1c"/>
+      </g>
+
+      <!-- ============ COTTAGE (left-center) ============ -->
+      <g>
+        <rect x="330" y="330" width="300" height="180" rx="6" fill="url(#cottageWall)"/>
+        <rect x="330" y="330" width="300" height="180" rx="6" fill="none" stroke="#6b5b40" stroke-width="3"/>
+        <path d="M310 340 L480 240 L650 340 Z" fill="url(#roof)"/>
+        <path d="M310 340 L480 240 L650 340" fill="none" stroke="#4a1f18" stroke-width="3"/>
+        <path d="M340 322 L470 244 M620 322 L490 244" stroke="#9c5a44" stroke-width="2" opacity=".6"/>
+        <rect x="560" y="252" width="30" height="66" fill="#7d7468"/>
+        <rect x="556" y="246" width="38" height="10" fill="#5d5346"/>
+        <circle class="smoke" cx="575" cy="238" r="9" fill="#cfc8c0" opacity=".5"/>
+        <circle class="smoke2" cx="575" cy="238" r="7" fill="#cfc8c0" opacity=".45"/>
+        <!-- door -->
+        <rect x="448" y="400" width="64" height="110" rx="4" fill="#5a3a22"/>
+        <rect x="448" y="400" width="64" height="110" rx="4" fill="none" stroke="#3a2412" stroke-width="3"/>
+        <circle cx="500" cy="458" r="5" fill="#ffd76a"/>
+        <path d="M460 410 L460 500 M488 410 L488 500" stroke="#3a2412" stroke-width="2"/>
+        <!-- window with warm light -->
+        <rect x="356" y="372" width="58" height="58" rx="4" fill="url(#winGlow)"/>
+        <rect x="356" y="372" width="58" height="58" rx="4" fill="none" stroke="#5a4630" stroke-width="4"/>
+        <path d="M385 372 L385 430 M356 401 L414 401" stroke="#5a4630" stroke-width="3"/>
+        <!-- windowsill + brass key -->
+        <rect x="348" y="430" width="74" height="10" rx="3" fill="#6b5b40"/>
+        <g id="keyArt">
+          <circle cx="398" cy="424" r="7" fill="none" stroke="#ffd76a" stroke-width="3.5"/>
+          <path d="M404 424 L424 424 M416 424 L416 430 M422 424 L422 430" stroke="#ffd76a" stroke-width="3.5" stroke-linecap="round"/>
+        </g>
+        <!-- lantern by the door -->
+        <g>
+          <path d="M530 400 L530 392" stroke="#3a2a1c" stroke-width="3"/>
+          <rect x="518" y="400" width="24" height="34" rx="5" fill="#2c2f42"/>
+          <rect x="522" y="406" width="16" height="20" rx="3" fill="#ffd76a" class="flame"/>
+          <path d="M516 400 L544 400 L540 394 L520 394 Z" fill="#2c2f42"/>
+          <circle cx="530" cy="417" r="26" fill="url(#lampGlow)" class="lamp-glow"/>
+        </g>
+        <!-- sea-chest -->
+        <g id="chestArt">
+          <rect x="540" y="478" width="96" height="56" rx="8" fill="#6b4423"/>
+          <rect x="540" y="478" width="96" height="56" rx="8" fill="none" stroke="#3a2412" stroke-width="3"/>
+          <path id="chestLid" d="M540 494 Q588 462 636 494 L636 478 Q588 452 540 478 Z" fill="#7d5230"/>
+          <path d="M540 494 L636 494" stroke="#3a2412" stroke-width="2"/>
+          <path d="M566 478 L566 534 M610 478 L610 534" stroke="#3a2412" stroke-width="2"/>
+          <g id="chestLock">
+            <rect x="580" y="488" width="16" height="16" rx="3" fill="#c9a13b"/>
+            <path d="M583 488 q0 -10 5 -10 q5 0 5 10" fill="none" stroke="#c9a13b" stroke-width="3"/>
+          </g>
+          <g id="chestGlow" style="display:none">
+            <ellipse cx="588" cy="470" rx="34" ry="10" fill="#ffd76a" opacity=".8"/>
+            <text x="588" y="452" text-anchor="middle" font-size="15" fill="#ffe9b8" font-style="italic">her sketchbook</text>
+          </g>
+        </g>
+      </g>
+
+      <!-- ============ MARA (player, centre-left) ============ -->
+      <g class="bob" id="maraArt">
+        <ellipse cx="700" cy="606" rx="34" ry="7" fill="#000" opacity=".35"/>
+        <path d="M688 606 L684 540 L692 536 L700 536 L708 540 L712 606 Z" fill="#3b4a6e"/>
+        <path d="M684 540 L672 580 L680 584 L690 552 Z" fill="#3b4a6e"/>
+        <path d="M716 540 L728 580 L720 584 L710 552 Z" fill="#3b4a6e"/>
+        <path d="M692 536 L708 536 L710 512 L690 512 Z" fill="#c94f43"/>
+        <circle cx="700" cy="498" r="14" fill="#f2c9a0"/>
+        <path d="M686 496 Q700 478 714 496 Q700 488 686 496" fill="#4a2f1c"/>
+        <path d="M686 496 Q684 512 690 520 Q686 508 686 496" fill="#4a2f1c"/>
+        <path d="M714 496 Q716 512 710 520 Q714 508 714 496" fill="#4a2f1c"/>
+        <circle cx="695" cy="498" r="1.6" fill="#241a12"/><circle cx="705" cy="498" r="1.6" fill="#241a12"/>
+        <path d="M696 506 Q700 509 704 506" stroke="#8a4a3a" stroke-width="1.5" fill="none"/>
+        <path d="M690 512 Q700 520 710 512 L708 524 Q700 530 692 524 Z" fill="#c94f43"/>
+        <path d="M712 524 L740 540 L736 548 L710 534 Z" fill="#8a5a2e"/>
+        <rect x="726" y="536" width="26" height="20" rx="4" fill="#8a5a2e"/>
+        <rect x="726" y="536" width="26" height="20" rx="4" fill="none" stroke="#5a3a1c" stroke-width="2"/>
+        <path d="M672 584 L668 606 M728 584 L732 606" stroke="#2c2620" stroke-width="6" stroke-linecap="round"/>
+      </g>
+
+      <!-- ============ TOMAS (keeper, by the door) ============ -->
+      <g class="bob" id="tomasArt" style="animation-delay:.8s">
+        <ellipse cx="470" cy="606" rx="30" ry="6" fill="#000" opacity=".35"/>
+        <path d="M458 606 L456 546 L464 542 L476 542 L484 546 L482 606 Z" fill="#4a3a2a"/>
+        <path d="M456 546 L446 584 L454 588 L462 556 Z" fill="#4a3a2a"/>
+        <path d="M484 546 L494 584 L486 588 L478 556 Z" fill="#4a3a2a"/>
+        <path d="M464 542 L476 542 L478 520 L462 520 Z" fill="#5d6b7a"/>
+        <circle cx="470" cy="506" r="13" fill="#e8b98d"/>
+        <path d="M458 500 Q470 488 482 500 L480 510 Q470 516 460 510 Z" fill="#e8e8e8"/>
+        <path d="M460 512 Q470 530 480 512 Q478 526 470 528 Q462 526 460 512" fill="#f0f0f0"/>
+        <circle cx="465" cy="505" r="1.5" fill="#241a12"/><circle cx="475" cy="505" r="1.5" fill="#241a12"/>
+        <path d="M466 512 Q470 515 474 512" stroke="#8a4a3a" stroke-width="1.5" fill="none"/>
+        <path d="M456 494 L484 494 L482 486 L458 486 Z" fill="#3a4a5a"/>
+        <path d="M452 494 L488 494 L486 488 L454 488 Z" fill="#2c3846"/>
+        <path d="M446 588 L442 606 M494 588 L498 606" stroke="#241f1b" stroke-width="6" stroke-linecap="round"/>
+        <path d="M494 584 L506 566" stroke="#6b4423" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="508" cy="562" r="4" fill="#8a6f3c"/>
+      </g>
+
+      <!-- path stones -->
+      <g fill="#6b6258">
+        <ellipse cx="640" cy="620" rx="16" ry="5"/><ellipse cx="600" cy="640" rx="18" ry="5"/>
+        <ellipse cx="560" cy="660" rx="18" ry="5"/><ellipse cx="520" cy="600" rx="14" ry="4"/>
+      </g>
+    </svg>
+
+    <!-- ============ UI OVERLAY ============ -->
+    <div id="titlebar">
+      <h1>The Lighthouse Keeper&rsquo;s Last Letter</h1>
+      <p>A point-and-click tale in one dusk &mdash; click what glows.</p>
+    </div>
+    <div id="objective">Objective: <b id="objectiveText">Deliver the letter to Tomas</b></div>
+
+    <button class="hotspot" id="hs-tomas" style="left:428px; top:372px; width:96px; height:150px;" data-hotspot="tomas" aria-label="Talk to Tomas, the lighthouse keeper">
+      <span class="key-hint">1</span><span class="tag">Tomas, the lighthouse keeper</span>
+    </button>
+    <button class="hotspot" id="hs-sill" style="left:340px; top:280px; width:92px; height:86px;" data-hotspot="sill" aria-label="Examine the windowsill">
+      <span class="key-hint">2</span><span class="tag">The windowsill &mdash; something glints</span>
+    </button>
+    <button class="hotspot" id="hs-chest" style="left:532px; top:366px; width:112px; height:96px;" data-hotspot="chest" aria-label="Examine the locked sea-chest">
+      <span class="key-hint">3</span><span class="tag">The locked sea-chest</span>
+    </button>
+    <button class="hotspot" id="hs-lantern" style="left:506px; top:308px; width:48px; height:52px;" data-hotspot="lantern" aria-label="Examine the lantern">
+      <span class="tag">The door lantern</span>
+    </button>
+    <button class="hotspot" id="hs-gull" style="left:500px; top:40px; width:90px; height:50px;" data-hotspot="gull" aria-label="Watch the gull">
+      <span class="tag">A gull over the bay</span>
+    </button>
+
+    <div id="uiband">
+      <div id="uirow">
+        <div id="dialogue" class="hidden" role="dialog" aria-live="polite">
+          <div class="speaker" id="dlgSpeaker"></div>
+          <div class="line" id="dlgLine"></div>
+          <div class="actions" id="dlgActions"></div>
+          <div class="hint" id="dlgHint">Click the box, or press Enter / Space, to continue. Esc closes.</div>
+        </div>
+
+        <div id="inventory" aria-label="Inventory">
+          <span class="label">Satchel:</span>
+          <button class="slot" id="slot-letter" data-item="letter" aria-label="The Letter — select it">
+            <span class="icon">&#9993;</span><span class="name">The Letter</span>
+          </button>
+          <button class="slot empty" id="slot-key" data-item="key" aria-label="Empty slot">
+            <span class="name">&mdash; empty &mdash;</span>
+          </button>
+          <button class="toggle" id="invToggle" aria-label="Toggle inventory">hide [I]</button>
+        </div>
+      </div>
+      <div id="help">Mouse: click the glowing spots &middot; Keys: 1 / 2 / 3 talk, search, open &middot; I: satchel &middot; Esc: close</div>
+    </div>
+
+    <div id="endcard" class="hidden">
+      <h2>&mdash; The End &mdash;</h2>
+      <p id="endText">Tomas reads the letter by lamplight, and the lighthouse beam sweeps on,
+      steady as a heartbeat. Some letters take years to arrive &mdash; and still arrive in time.</p>
+      <button id="againBtn">Play again</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* The Lighthouse Keeper's Last Letter — one scene, no network, no library.
+   State: hasKey / chestOpen / letterGiven / met. Tomas remembers what you did:
+   his lines change after the chest is opened and after the letter is handed over. */
+
+const $ = (id) => document.getElementById(id);
+const state = { hasKey: false, chestOpen: false, letterGiven: false, met: false, ended: false };
+let selected = null;          // inventory item selected for use, or null
+let queue = [];               // pending dialogue lines {speaker, text, action?}
+let currentAction = null;     // action offered on the current line
+
+const OBJECTIVES = {
+  start: 'Deliver the letter to Tomas',
+  key: 'Open the sea-chest — the brass key fits it',
+  chest: 'Give the letter to Tomas',
+  done: 'The letter is home. The light stays on.',
+};
+function setObjective(key) { $('objectiveText').textContent = OBJECTIVES[key]; }
+
+function renderInventory() {
+  const keySlot = $('slot-key');
+  if (state.hasKey) {
+    keySlot.classList.remove('empty');
+    keySlot.innerHTML = '<span class="icon">&#128273;</span><span class="name">Brass Key</span>';
+    keySlot.setAttribute('aria-label', 'Brass Key — select it');
+  }
+  $('slot-letter').classList.toggle('selected', selected === 'letter');
+  keySlot.classList.toggle('selected', selected === 'key');
+  if (state.letterGiven) {
+    const ls = $('slot-letter');
+    ls.classList.add('empty');
+    ls.innerHTML = '<span class="name">&mdash; given &mdash;</span>';
+    ls.setAttribute('aria-label', 'The Letter — given to Tomas');
+  }
+}
+
+function renderScene() {
+  $('keyArt').style.display = state.hasKey ? 'none' : '';
+  $('chestLock').style.display = state.chestOpen ? 'none' : '';
+  $('chestGlow').style.display = state.chestOpen ? '' : 'none';
+  $('chestLid').setAttribute('d', state.chestOpen
+    ? 'M540 494 Q588 430 636 494 L636 478 Q588 420 540 478 Z'
+    : 'M540 494 Q588 462 636 494 L636 478 Q588 452 540 478 Z');
+  renderInventory();
+}
+
+function showDialogue(lines) {
+  queue = lines.slice();
+  nextLine();
+  $('dialogue').classList.remove('hidden');
+}
+function nextLine() {
+  if (queue.length === 0) { hideDialogue(); return; }
+  const line = queue.shift();
+  $('dlgSpeaker').textContent = line.speaker;
+  $('dlgLine').textContent = line.text;
+  const actions = $('dlgActions');
+  actions.innerHTML = '';
+  currentAction = null;
+  if (line.action) {
+    currentAction = line.action;
+    const btn = document.createElement('button');
+    btn.className = 'primary';
+    btn.textContent = line.action.label;
+    btn.addEventListener('click', (e) => { e.stopPropagation(); line.action.run(); });
+    actions.appendChild(btn);
+  }
+  if (queue.length > 0 || line.action) {
+    const btn = document.createElement('button');
+    btn.textContent = queue.length > 0 ? 'Continue \u25B8' : 'Close';
+    btn.addEventListener('click', (e) => { e.stopPropagation(); nextLine(); });
+    actions.appendChild(btn);
+  } else {
+    $('dlgHint').textContent = 'Click the box, or press Enter / Space, to close. Esc closes.';
+  }
+}
+function hideDialogue() {
+  $('dialogue').classList.add('hidden');
+  queue = [];
+  currentAction = null;
+  $('dlgHint').textContent = 'Click the box, or press Enter / Space, to continue. Esc closes.';
+}
+$('dialogue').addEventListener('click', () => { if (!currentAction) nextLine(); else nextLine(); });
+
+/* ---------- hotspots ---------- */
+function talkToTomas() {
+  if (state.letterGiven) {
+    showDialogue([{ speaker: 'Tomas', text: '\u201CShe kept her promise, then. The light stays on tonight, Mara \u2014 because of you.\u201D' }]);
+    return;
+  }
+  if (!state.met) {
+    state.met = true;
+    showDialogue([
+      { speaker: 'Mara', text: '\u201CMr. Tomas? I\u2019ve walked three days from the valley. A letter came for you \u2014 addressed in a hand I don\u2019t know.\u201D' },
+      { speaker: 'Tomas', text: '\u201CA letter? For me? Nobody writes to an old keeper any more\u2026 Wait. Before you hand it over \u2014 open the sea-chest by my door. The brass key sits on the windowsill. What\u2019s inside will tell you why this letter matters.\u201D' },
+    ]);
+    setObjective('key');
+    return;
+  }
+  if (!state.chestOpen) {
+    showDialogue([{ speaker: 'Tomas', text: '\u201CThe chest first, Mara. The brass key is on the windowsill \u2014 then we\u2019ll see what the letter means.\u201D' }]);
+    return;
+  }
+  showDialogue([
+    { speaker: 'Tomas', text: '\u201CHer sketchbook\u2026 she drew the lighthouse the summer we met. She always said a letter would find its way home, even if it took years.\u201D' },
+    { speaker: 'Tomas', text: '\u201CAlright. I\u2019m ready now. Give me the letter, Mara.\u201D',
+      action: { label: 'Hand over the letter', run: giveLetter } },
+  ]);
+}
+function examineSill() {
+  if (!state.hasKey) {
+    state.hasKey = true;
+    renderScene();
+    setObjective('key');
+    showDialogue([
+      { speaker: 'Mara', text: '\u201COn the windowsill, half-hidden by the curtain: a small brass key, warm from the lamplight. The sea-chest\u2019s key, surely.\u201D' },
+      { speaker: 'Narrator', text: 'Brass Key added to your satchel. Select it in the satchel, then click the sea-chest to unlock it.' },
+    ]);
+    return;
+  }
+  showDialogue([{ speaker: 'Mara', text: '\u201CThe windowsill is empty now, except for a ring of dust where the brass key lay for years.\u201D' }]);
+}
+function openChest() {
+  if (state.chestOpen) {
+    showDialogue([{ speaker: 'Mara', text: '\u201CThe chest stands open. Inside, her sketchbook rests on a folded shawl \u2014 a lighthouse drawn in pencil, again and again.\u201D' }]);
+    return;
+  }
+  if (!state.hasKey) {
+    showDialogue([{ speaker: 'Mara', text: '\u201CThe sea-chest is locked tight, its padlock green with salt. There must be a key somewhere in this cottage.\u201D' }]);
+    return;
+  }
+  if (selected !== 'key') {
+    showDialogue([{ speaker: 'Narrator', text: 'The chest is locked. Select the Brass Key in your satchel first, then click the chest.' }]);
+    return;
+  }
+  state.chestOpen = true;
+  selected = null;
+  renderScene();
+  setObjective('chest');
+  showDialogue([
+    { speaker: 'Mara', text: '\u201CThe brass key turns with a soft click. Inside the chest: a sketchbook, its cover worn smooth, and a pressed sprig of lavender.\u201D' },
+    { speaker: 'Tomas', text: '\u201CShe drew that lighthouse a hundred times and never once got the light wrong. Go on \u2014 give me the letter now.\u201D' },
+  ]);
+}
+function examineLantern() {
+  showDialogue([{ speaker: 'Mara', text: '\u201CThe door lantern burns steady against the dusk. Tomas trims it every evening, the way his wife taught him \u2014 so no ship ever mistakes this shore for empty sea.\u201D' }]);
+}
+function watchGull() {
+  showDialogue([{ speaker: 'Mara', text: '\u201CA gull wheels over the bay, crying once, and is gone toward the open water. Even the gulls know when a letter is coming home.\u201D' }]);
+}
+function giveLetter() {
+  state.letterGiven = true;
+  selected = null;
+  hideDialogue();
+  renderScene();
+  setObjective('done');
+  state.ended = true;
+  $('endText').textContent = 'Tomas reads the letter by lamplight, and the lighthouse beam sweeps on, steady as a heartbeat. \u201CThank you,\u201D he says, \u201Cfor carrying her words home.\u201D Some letters take years to arrive \u2014 and still arrive in time.';
+  $('endcard').classList.remove('hidden');
+}
+
+const HOTSPOTS = { tomas: talkToTomas, sill: examineSill, chest: openChest, lantern: examineLantern, gull: watchGull };
+document.querySelectorAll('.hotspot').forEach((btn) => {
+  btn.addEventListener('click', () => HOTSPOTS[btn.dataset.hotspot]());
+});
+
+/* ---------- inventory ---------- */
+function toggleSelect(item) {
+  if (item === 'key' && !state.hasKey) return;
+  if (item === 'letter' && state.letterGiven) return;
+  selected = (selected === item) ? null : item;
+  renderInventory();
+}
+$('slot-letter').addEventListener('click', () => toggleSelect('letter'));
+$('slot-key').addEventListener('click', () => toggleSelect('key'));
+$('invToggle').addEventListener('click', () => {
+  $('inventory').classList.toggle('collapsed');
+  $('invToggle').textContent = $('inventory').classList.contains('collapsed') ? 'show [I]' : 'hide [I]';
+});
+$('againBtn').addEventListener('click', () => {
+  Object.assign(state, { hasKey: false, chestOpen: false, letterGiven: false, met: false, ended: false });
+  selected = null;
+  $('endcard').classList.add('hidden');
+  setObjective('start');
+  renderScene();
+});
+
+/* ---------- keyboard ---------- */
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { hideDialogue(); return; }
+  if (e.key === 'i' || e.key === 'I') { $('invToggle').click(); return; }
+  if (e.key === 'Enter' || e.key === ' ') {
+    if (!$('dialogue').classList.contains('hidden')) { e.preventDefault(); nextLine(); }
+    return;
+  }
+  if (e.key === '1') talkToTomas();
+  if (e.key === '2') examineSill();
+  if (e.key === '3') openChest();
+});
+
+/* ---------- fit stage to window ---------- */
+function fit() {
+  const s = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+  $('stage').style.transform = 'scale(' + s + ')';
+}
+window.addEventListener('resize', fit);
+fit();
+
+/* ---------- screenshot states (?shot=cover|key|ending) ---------- */
+function stageShot(name) {
+  if (name === 'key') {
+    state.hasKey = true; state.met = true; selected = 'key';
+    setObjective('key');
+    renderScene();
+    showDialogue([{ speaker: 'Mara', text: '\u201COn the windowsill, half-hidden by the curtain: a small brass key, warm from the lamplight. The sea-chest\u2019s key, surely.\u201D' }]);
+    return;
+  }
+  if (name === 'ending') {
+    state.hasKey = true; state.met = true; state.chestOpen = true; state.letterGiven = true; state.ended = true;
+    setObjective('done');
+    renderScene();
+    $('endText').textContent = 'Tomas reads the letter by lamplight, and the lighthouse beam sweeps on, steady as a heartbeat. \u201CThank you,\u201D he says, \u201Cfor carrying her words home.\u201D Some letters take years to arrive \u2014 and still arrive in time.';
+    $('endcard').classList.remove('hidden');
+    return;
+  }
+  // cover: fresh game, Tomas mid-introduction, letter in the satchel
+  state.met = true;
+  setObjective('key');
+  renderScene();
+  showDialogue([
+    { speaker: 'Tomas', text: '\u201CA letter? For me? Nobody writes to an old keeper any more\u2026 Wait. Before you hand it over \u2014 open the sea-chest by my door. The brass key sits on the windowsill. What\u2019s inside will tell you why this letter matters.\u201D' },
+  ]);
+}
+
+renderScene();
+const shot = new URLSearchParams(location.search).get('shot');
+if (shot) stageShot(shot);
+window.__shotReady = true;
+</script>
+</body>
+</html>
